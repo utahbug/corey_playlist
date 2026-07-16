@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Scripture Mixer</title>
+    <link rel="stylesheet" href="styles.css">
+  </head>
+  <body>
+    <header class="app-bar">
+      <div>
+        <p class="eyebrow">Local proof of concept</p>
+        <h1>Scripture Mixer</h1>
+      </div>
+      <p class="status" id="statusText" role="status" aria-live="polite">Ready</p>
+    </header>
+
+    <main class="shell">
+      <section class="pane" aria-labelledby="playlistHeading">
+        <div class="section-header">
+          <div>
+            <p class="eyebrow">Reading queue</p>
+            <h2 id="playlistHeading">Playlist</h2>
+          </div>
+          <label class="select-label">
+            <span>Choose</span>
+            <select id="playlistSelect"></select>
+          </label>
+        </div>
+
+        <ol class="reading-list" id="playlistItems"></ol>
+
+        <div class="builder" aria-labelledby="builderHeading">
+          <div class="section-header compact">
+            <div>
+              <p class="eyebrow">Custom list</p>
+              <h2 id="builderHeading">Build</h2>
+            </div>
+            <button class="text-button" id="clearBuilderBtn" type="button">Clear</button>
+          </div>
+
+          <label class="field">
+            <span>Playlist name</span>
+            <input id="playlistNameInput" type="text" autocomplete="off" placeholder="Evening study">
+          </label>
+
+          <div class="add-row">
+            <label class="field">
+              <span>Reading</span>
+              <select id="readingSelect"></select>
+            </label>
+            <button id="addReadingBtn" type="button">Add</button>
+          </div>
+
+          <ol class="builder-list" id="builderItems"></ol>
+
+          <button class="primary-action" id="savePlaylistBtn" type="button">Save playlist</button>
+        </div>
+      </section>
+
+      <section class="pane player-pane" aria-labelledby="playerHeading">
+        <div class="now-playing">
+          <p class="eyebrow">Now playing</p>
+          <h2 id="playerHeading">Ready</h2>
+          <p id="currentReference">Select a playlist and press Play.</p>
+        </div>
+
+        <div class="transport" aria-label="Playback controls">
+          <button id="previousBtn" type="button">Previous</button>
+          <button class="primary-action" id="playPauseBtn" type="button">Play</button>
+          <button id="nextBtn" type="button">Next</button>
+          <button id="stopBtn" type="button">Stop</button>
+        </div>
+
+        <div class="progress-block">
+          <input id="seekBar" type="range" min="0" max="1000" value="0" aria-label="Scripture position">
+          <div class="time-row">
+            <span id="elapsedTime">0:00</span>
+            <span id="remainingTime">0:00</span>
+          </div>
+        </div>
+
+        <div class="mixer" aria-label="Audio mix">
+          <label class="field">
+            <span>Background music</span>
+            <select id="musicSelect"></select>
+          </label>
+
+          <label class="range-field">
+            <span>Scripture narration <strong id="narrationVolumeValue">100%</strong></span>
+            <input id="narrationVolume" type="range" min="0" max="100" value="100">
+          </label>
+
+          <label class="range-field">
+            <span>Background music <strong id="musicVolumeValue">22%</strong></span>
+            <input id="musicVolume" type="range" min="0" max="100" value="22">
+          </label>
+        </div>
+      </section>
+    </main>
+
+    <audio id="scriptureAudio" preload="metadata"></audio>
+    <audio id="musicAudio" preload="metadata" loop></audio>
+
+    <script src="app.js"></script>
+  </body>
+</html>
