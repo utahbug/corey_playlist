@@ -1,4 +1,4 @@
-const READINGS = [
+const BASE_READINGS = [
   {
     id: "psalm-23-1-4",
     title: "Psalm 23:1-4",
@@ -31,7 +31,7 @@ const READINGS = [
   },
 ];
 
-const MUSIC = [
+const BASE_MUSIC = [
   {
     id: "none",
     title: "No background music",
@@ -75,6 +75,10 @@ const DEFAULT_SETTINGS = {
   musicVolume: 0.22,
 };
 
+const DB_NAME = "scripture-mixer-media.v1";
+const DB_VERSION = 1;
+const MEDIA_STORE = "media";
+
 const STORAGE_KEYS = {
   playlists: "scripture-mixer.custom-playlists.v1",
   selectedPlaylist: "scripture-mixer.selected-playlist.v1",
@@ -83,11 +87,18 @@ const STORAGE_KEYS = {
 
 const els = {
   addReadingBtn: document.getElementById("addReadingBtn"),
+  addMusicBtn: document.getElementById("addMusicBtn"),
+  addScriptureBtn: document.getElementById("addScriptureBtn"),
   builderItems: document.getElementById("builderItems"),
   clearBuilderBtn: document.getElementById("clearBuilderBtn"),
   currentReference: document.getElementById("currentReference"),
+  customMusicItems: document.getElementById("customMusicItems"),
+  customScriptureItems: document.getElementById("customScriptureItems"),
   elapsedTime: document.getElementById("elapsedTime"),
   musicAudio: document.getElementById("musicAudio"),
+  musicFileInput: document.getElementById("musicFileInput"),
+  musicForm: document.getElementById("musicForm"),
+  musicNameInput: document.getElementById("musicNameInput"),
   musicSelect: document.getElementById("musicSelect"),
   musicVolume: document.getElementById("musicVolume"),
   musicVolumeValue: document.getElementById("musicVolumeValue"),
@@ -104,14 +115,22 @@ const els = {
   remainingTime: document.getElementById("remainingTime"),
   savePlaylistBtn: document.getElementById("savePlaylistBtn"),
   scriptureAudio: document.getElementById("scriptureAudio"),
+  scriptureCollectionInput: document.getElementById("scriptureCollectionInput"),
+  scriptureFileInput: document.getElementById("scriptureFileInput"),
+  scriptureForm: document.getElementById("scriptureForm"),
+  scriptureReferenceInput: document.getElementById("scriptureReferenceInput"),
   seekBar: document.getElementById("seekBar"),
   statusText: document.getElementById("statusText"),
   stopBtn: document.getElementById("stopBtn"),
 };
 
-const readingById = new Map(READINGS.map((reading) => [reading.id, reading]));
-const musicById = new Map(MUSIC.map((track) => [track.id, track]));
-
+let READINGS = [...BASE_READINGS];
+let MUSIC = [...BASE_MUSIC];
+let readingById = new Map();
+let musicById = new Map();
+let mediaDb = null;
+let customMediaRecords = [];
+const mediaUrls = new Map();
 let playlists = [];
 let selectedPlaylistId = DEFAULT_PLAYLISTS[0].id;
 let currentIndex = 0;
@@ -150,6 +169,137 @@ function safeWriteText(key, value) {
   } catch {
     setStatus("Settings could not be saved in this browser.");
   }
+}
+
+function requestToPromise(request) {
+  return new Promise((resolve, reject) => {
+    request.addEventListener("success", () => resolve(request.result));
+    request.addEventListener("error", () => reject(request.error));
+  });
+}
+
+function openMediaDb() {
+  if (!("indexedDB" in window)) {
+    return Promise.resolve(null);
+  }
+
+  return new Promise((resolve, reject) => {
+    const request = window.indexedDB.open(DB_NAME, DB_VERSION);
+    request.addEventListener("upgradeneeded", () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(MEDIA_STORE)) {
+        const store = db.createObjectStore(MEDIA_STORE, { keyPath: "id" });
+        store.createIndex("kind", "kind", { unique: false });
+      }
+    });
+    request.addEventListener("success", () => resolve(request.result));
+    request.addEventListener("error", () => reject(request.error));
+  });
+}
+
+function mediaStore(mode = "readonly") {
+  if (!mediaDb) {
+    return null;
+  }
+  return mediaDb.transaction(MEDIA_STORE, mode).objectStore(MEDIA_STORE);
+}
+
+async function loadCustomMediaRecords() {
+  const store = mediaStore();
+  if (!store) {
+    customMediaRecords = [];
+    rebuildMediaLibrary();
+    return;
+  }
+
+  const records = await requestToPromise(store.getAll());
+  customMediaRecords = Array.isArray(records) ? records.filter(isValidMediaRecord) : [];
+  rebuildMediaLibrary();
+}
+
+async function saveMediaRecord(record) {
+  const store = mediaStore("readwrite");
+  if (!store) {
+    throw new Error("Media storage is unavailable.");
+  }
+  await requestToPromise(store.put(record));
+}
+
+async function deleteMediaRecord(id) {
+  const store = mediaStore("readwrite");
+  if (!store) {
+    throw new Error("Media storage is unavailable.");
+  }
+  await requestToPromise(store.delete(id));
+}
+
+function isValidMediaRecord(record) {
+  return record
+    && typeof record.id === "string"
+    && (record.kind === "scripture" || record.kind === "music")
+    && typeof record.title === "string"
+    && record.blob instanceof Blob;
+}
+
+function rebuildMediaLibrary() {
+  const activeIds = new Set(customMediaRecords.map((record) => record.id));
+  revokeStaleMediaUrls(activeIds);
+  const customReadings = customMediaRecords
+    .filter((record) => record.kind === "scripture")
+    .map((record) => ({
+      id: record.id,
+      title: record.title,
+      collection: record.collection || "Custom",
+      audio: getMediaUrl(record),
+      custom: true,
+      fileName: record.fileName || "",
+    }));
+
+  const customMusic = customMediaRecords
+    .filter((record) => record.kind === "music")
+    .map((record) => ({
+      id: record.id,
+      title: record.title,
+      audio: getMediaUrl(record),
+      custom: true,
+      fileName: record.fileName || "",
+    }));
+
+  READINGS = [...BASE_READINGS, ...customReadings];
+  MUSIC = [...BASE_MUSIC, ...customMusic];
+  readingById = new Map(READINGS.map((reading) => [reading.id, reading]));
+  musicById = new Map(MUSIC.map((track) => [track.id, track]));
+}
+
+function getMediaUrl(record) {
+  if (mediaUrls.has(record.id)) {
+    return mediaUrls.get(record.id);
+  }
+  const url = URL.createObjectURL(record.blob);
+  mediaUrls.set(record.id, url);
+  return url;
+}
+
+function revokeStaleMediaUrls(activeIds) {
+  mediaUrls.forEach((url, id) => {
+    if (!activeIds.has(id)) {
+      URL.revokeObjectURL(url);
+      mediaUrls.delete(id);
+    }
+  });
+}
+
+function makeCustomId(prefix) {
+  const random = Math.random().toString(36).slice(2, 8);
+  return `${prefix}-${Date.now()}-${random}`;
+}
+
+function titleFromFile(file) {
+  return file.name.replace(/\.[^/.]+$/, "").replace(/[-_]+/g, " ").trim() || "Untitled audio";
+}
+
+function isAudioFile(file) {
+  return file && (file.type.startsWith("audio/") || /\.(aac|aif|aiff|flac|m4a|mp3|ogg|wav|webm)$/i.test(file.name));
 }
 
 function setStatus(message) {
@@ -324,6 +474,49 @@ function renderBuilderItems() {
     remove.textContent = "Remove";
     item.append(label, remove);
     els.builderItems.append(item);
+  });
+}
+
+function renderCustomMediaLists() {
+  renderMediaList(
+    els.customScriptureItems,
+    customMediaRecords.filter((record) => record.kind === "scripture"),
+    "No added scripture audio yet."
+  );
+  renderMediaList(
+    els.customMusicItems,
+    customMediaRecords.filter((record) => record.kind === "music"),
+    "No added background music yet."
+  );
+}
+
+function renderMediaList(target, records, emptyText) {
+  clearChildren(target);
+  if (!records.length) {
+    const item = document.createElement("li");
+    const text = document.createElement("p");
+    text.className = "reading-meta";
+    text.textContent = emptyText;
+    item.append(text);
+    target.append(item);
+    return;
+  }
+
+  records.forEach((record) => {
+    const item = document.createElement("li");
+    const label = document.createElement("p");
+    label.textContent = record.title;
+    const detail = document.createElement("small");
+    detail.textContent = record.fileName || (record.kind === "scripture" ? "Scripture audio" : "Background music");
+    label.append(detail);
+
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.dataset.mediaId = record.id;
+    remove.textContent = "Remove";
+
+    item.append(label, remove);
+    target.append(item);
   });
 }
 
@@ -615,6 +808,127 @@ function saveBuilderPlaylist() {
   setStatus("Playlist saved.");
 }
 
+async function addCustomScripture() {
+  const file = els.scriptureFileInput.files[0];
+  const title = els.scriptureReferenceInput.value.trim();
+  const collection = els.scriptureCollectionInput.value.trim() || "Custom";
+
+  if (!title) {
+    setStatus("Enter a scripture reference first.");
+    return;
+  }
+  if (!isAudioFile(file)) {
+    setStatus("Choose an audio file for the scripture reading.");
+    return;
+  }
+
+  const record = {
+    id: makeCustomId("custom-reading"),
+    kind: "scripture",
+    title,
+    collection,
+    fileName: file.name,
+    mimeType: file.type || "audio/*",
+    blob: file,
+    createdAt: Date.now(),
+  };
+
+  try {
+    await saveMediaRecord(record);
+    await loadCustomMediaRecords();
+    renderReadingSelect();
+    renderCustomMediaLists();
+    els.scriptureForm.reset();
+    setStatus(`${title} added to scripture readings.`);
+  } catch {
+    setStatus("This browser could not save that scripture audio file.");
+  }
+}
+
+async function addCustomMusic() {
+  const file = els.musicFileInput.files[0];
+  if (!isAudioFile(file)) {
+    setStatus("Choose an audio file for the background music.");
+    return;
+  }
+
+  const title = els.musicNameInput.value.trim() || titleFromFile(file);
+  const record = {
+    id: makeCustomId("custom-music"),
+    kind: "music",
+    title,
+    fileName: file.name,
+    mimeType: file.type || "audio/*",
+    blob: file,
+    createdAt: Date.now(),
+  };
+
+  try {
+    await saveMediaRecord(record);
+    await loadCustomMediaRecords();
+    renderMusicSelect();
+    applySettingsToControls();
+    renderCustomMediaLists();
+    els.musicForm.reset();
+    setStatus(`${title} added to background music.`);
+  } catch {
+    setStatus("This browser could not save that music file.");
+  }
+}
+
+async function removeCustomMedia(id) {
+  const record = customMediaRecords.find((item) => item.id === id);
+  if (!record) {
+    return;
+  }
+
+  try {
+    if (record.kind === "music" && getPlaylistSettings().musicId === id) {
+      stopMusicNow();
+      savePlaylistSettings({ musicId: DEFAULT_SETTINGS.musicId });
+    }
+    if (record.kind === "scripture" && currentReading()?.id === id) {
+      els.scriptureAudio.pause();
+      isPlaying = false;
+    }
+    await deleteMediaRecord(id);
+    if (record.kind === "scripture") {
+      removeReadingFromCustomPlaylists(id);
+      builderItems = builderItems.filter((readingId) => readingId !== id);
+    }
+    await loadCustomMediaRecords();
+    currentIndex = Math.min(currentIndex, Math.max(0, currentReadings().length - 1));
+    renderReadingSelect();
+    renderMusicSelect();
+    renderBuilderItems();
+    renderCustomMediaLists();
+    applySettingsToControls();
+    loadCurrentReading(false);
+    renderPlaylistItems();
+    updateTransport();
+    setStatus(`${record.title} removed.`);
+  } catch {
+    setStatus("That audio file could not be removed.");
+  }
+}
+
+function removeReadingFromCustomPlaylists(readingId) {
+  let changed = false;
+  playlists = playlists.map((playlist) => {
+    if (playlist.locked || !playlist.items.includes(readingId)) {
+      return playlist;
+    }
+    changed = true;
+    return {
+      ...playlist,
+      items: playlist.items.filter((itemId) => itemId !== readingId),
+    };
+  });
+  if (changed) {
+    saveCustomPlaylists();
+  }
+}
+
 function wireEvents() {
   els.playlistSelect.addEventListener("change", () => {
     selectPlaylist(els.playlistSelect.value);
@@ -684,6 +998,30 @@ function wireEvents() {
     }
   });
 
+  els.scriptureForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    addCustomScripture();
+  });
+
+  els.musicForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    addCustomMusic();
+  });
+
+  els.customScriptureItems.addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-media-id]");
+    if (button) {
+      removeCustomMedia(button.dataset.mediaId);
+    }
+  });
+
+  els.customMusicItems.addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-media-id]");
+    if (button) {
+      removeCustomMedia(button.dataset.mediaId);
+    }
+  });
+
   els.addReadingBtn.addEventListener("click", addBuilderReading);
   els.clearBuilderBtn.addEventListener("click", () => {
     builderItems = [];
@@ -706,18 +1044,47 @@ function wireEvents() {
   els.scriptureAudio.addEventListener("ended", () => goNext(true));
 }
 
-function init() {
+function setMediaUploadAvailability(isAvailable) {
+  [
+    els.addMusicBtn,
+    els.addScriptureBtn,
+    els.musicFileInput,
+    els.musicNameInput,
+    els.scriptureCollectionInput,
+    els.scriptureFileInput,
+    els.scriptureReferenceInput,
+  ].forEach((element) => {
+    element.disabled = !isAvailable;
+  });
+}
+
+async function init() {
+  rebuildMediaLibrary();
   playlists = loadPlaylists();
   const savedPlaylistId = safeReadText(STORAGE_KEYS.selectedPlaylist, DEFAULT_PLAYLISTS[0].id);
   selectedPlaylistId = playlists.some((playlist) => playlist.id === savedPlaylistId)
     ? savedPlaylistId
     : DEFAULT_PLAYLISTS[0].id;
 
+  try {
+    mediaDb = await openMediaDb();
+    setMediaUploadAvailability(Boolean(mediaDb));
+    await loadCustomMediaRecords();
+  } catch {
+    mediaDb = null;
+    setMediaUploadAvailability(false);
+    rebuildMediaLibrary();
+  }
+
   renderReadingSelect();
   renderMusicSelect();
   renderBuilderItems();
+  renderCustomMediaLists();
   wireEvents();
   selectPlaylist(selectedPlaylistId);
+  if (!mediaDb) {
+    setStatus("Playlist selected. Local file uploads are unavailable in this browser.");
+  }
 }
 
 init();

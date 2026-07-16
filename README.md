@@ -5,8 +5,10 @@ This is a standalone proof of concept for playing scripture narration and backgr
 ## What it demonstrates
 
 - Select an existing scripture-reading playlist.
-- Build and save a custom playlist from included readings.
-- Choose background music per playlist.
+- Add scripture audio from your device and label it with a reference.
+- Add background music from your device.
+- Build and save a custom playlist from included or added readings.
+- Choose included or added background music per playlist.
 - Play scripture narration and background music simultaneously.
 - Keep the background music running while scripture advances to the next item.
 - Control scripture and music volume separately.
@@ -20,6 +22,12 @@ This is a standalone proof of concept for playing scripture narration and backgr
 - `styles.css` contains the responsive interface.
 - `media/scripture` contains generated sample narration audio.
 - `media/music` contains generated sample instrumental loops.
+
+## User-added audio
+
+Use the **Add files** section to add local audio files. Scripture audio needs a typed reference, such as `John 14:27`; background music can use the typed song name or the file name.
+
+Added files are stored in the browser on that device using IndexedDB. They are not uploaded anywhere. If the browser site data is cleared, those added files and custom playlists can be removed by the browser.
 
 ## Porting notes
 

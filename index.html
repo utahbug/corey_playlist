@@ -56,6 +56,49 @@
 
           <button class="primary-action" id="savePlaylistBtn" type="button">Save playlist</button>
         </div>
+
+        <div class="library" aria-labelledby="libraryHeading">
+          <div class="section-header compact">
+            <div>
+              <p class="eyebrow">Local audio</p>
+              <h2 id="libraryHeading">Add files</h2>
+            </div>
+          </div>
+
+          <div class="library-grid">
+            <form class="media-form" id="scriptureForm">
+              <h3>Add scripture audio</h3>
+              <label class="field">
+                <span>Reference</span>
+                <input id="scriptureReferenceInput" type="text" autocomplete="off" placeholder="Alma 37:6">
+              </label>
+              <label class="field">
+                <span>Group</span>
+                <input id="scriptureCollectionInput" type="text" autocomplete="off" placeholder="Book of Mormon">
+              </label>
+              <label class="field">
+                <span>Audio file</span>
+                <input id="scriptureFileInput" type="file" accept="audio/*">
+              </label>
+              <button class="primary-action" id="addScriptureBtn" type="submit">Add scripture</button>
+              <ul class="media-list" id="customScriptureItems"></ul>
+            </form>
+
+            <form class="media-form" id="musicForm">
+              <h3>Add background music</h3>
+              <label class="field">
+                <span>Song name</span>
+                <input id="musicNameInput" type="text" autocomplete="off" placeholder="Soft piano">
+              </label>
+              <label class="field">
+                <span>Audio file</span>
+                <input id="musicFileInput" type="file" accept="audio/*">
+              </label>
+              <button class="primary-action" id="addMusicBtn" type="submit">Add music</button>
+              <ul class="media-list" id="customMusicItems"></ul>
+            </form>
+          </div>
+        </div>
       </section>
 
       <section class="pane player-pane" aria-labelledby="playerHeading">
